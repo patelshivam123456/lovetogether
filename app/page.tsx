@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { FloatingHearts } from "./components/FloatingHearts";
 import { loveConfig } from "./data/config";
 import { quizQuestions } from "./data/quizData";
+import { replayQuizQuestions } from "./data/replayQuizData";
 
 type Screen = "location" | "welcome" | "quiz" | "loading" | "result";
 
@@ -31,7 +32,9 @@ export default function Home() {
   const reduceMotion = useReducedMotion();
   const [screen, setScreen] = useState<Screen>("location");
   const [locationStatus, setLocationStatus] = useState("");
+  const [locationUnlocked, setLocationUnlocked] = useState(false);
   const [locationLoading, setLocationLoading] = useState(false);
+  const [quizRound, setQuizRound] = useState(0);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
   const [answers, setAnswers] = useState<(number | null)[]>(Array(quizQuestions.length).fill(null));
@@ -45,7 +48,8 @@ export default function Home() {
   const [specialDays, setSpecialDays] = useState(0);
   const audioRef = useRef<AudioContext | null>(null);
 
-  const currentQuestion = quizQuestions[questionIndex];
+  const activeQuestions = quizRound === 0 ? quizQuestions : replayQuizQuestions;
+  const currentQuestion = activeQuestions[questionIndex];
 
   useEffect(() => {
     setSpecialDays(Math.max(0, Math.floor((new Date().getTime() - new Date(loveConfig.specialDate).getTime()) / 86400000)));
@@ -104,24 +108,18 @@ export default function Home() {
     }
   };
 
-  const continueWithoutLocation = () => {
-    playTone("tap");
-    setLocationLoading(false);
-    setLocationStatus("That's okay! Love doesn't need a location ❤️");
-    setScreen("welcome");
-  };
-
   const unlockLocation = () => {
     playTone("soft");
     setLocationLoading(true);
     if (!navigator.geolocation) {
-      setLocationStatus("That's okay! Love doesn't need a location ❤️");
+      setLocationUnlocked(false);
+      setLocationStatus("Location is required to enter this surprise ❤️");
       setLocationLoading(false);
       return;
     }
     navigator.geolocation.getCurrentPosition(
-      () => { setLocationStatus("Your location has been unlocked! 💕"); setLocationLoading(false); },
-      () => { setLocationStatus("That's okay! Love doesn't need a location ❤️"); setLocationLoading(false); },
+      () => { setLocationUnlocked(true); setLocationStatus("Your location has been unlocked! 💕"); setLocationLoading(false); },
+      () => { setLocationUnlocked(false); setLocationStatus("Location permission is required to enter this surprise ❤️"); setLocationLoading(false); },
       { enableHighAccuracy: false, timeout: 6000, maximumAge: 300000 },
     );
   };
@@ -137,8 +135,8 @@ export default function Home() {
 
   const nextQuestion = () => {
     playTone("tap");
-    if (questionIndex === quizQuestions.length - 1) {
-      const total = answers.filter((answer, index) => answer === quizQuestions[index].correctAnswer).length;
+    if (questionIndex === activeQuestions.length - 1) {
+      const total = answers.filter((answer, index) => answer === activeQuestions[index].correctAnswer).length;
       setScore(total);
       setScreen("loading");
       return;
@@ -150,9 +148,12 @@ export default function Home() {
 
   const restart = () => {
     playTone("tap");
+    const nextRound = quizRound === 0 ? 1 : 0;
+    const nextQuestions = nextRound === 0 ? quizQuestions : replayQuizQuestions;
+    setQuizRound(nextRound);
     setQuestionIndex(0);
     setSelectedAnswer(null);
-    setAnswers(Array(quizQuestions.length).fill(null));
+    setAnswers(Array(nextQuestions.length).fill(null));
     setSubmitted(false);
     setScore(0);
     setScreen("quiz");
@@ -176,8 +177,7 @@ export default function Home() {
             <p className="hero-lead">Someone has created something special just for you.</p>
             <p className="privacy-copy">Before we begin this little journey of love, let&apos;s unlock your surprise.</p>
             {locationStatus && <motion.p className="location-status" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>{locationStatus}</motion.p>}
-            <button className="primary-button" type="button" onClick={locationStatus ? () => setScreen("welcome") : unlockLocation} disabled={locationLoading}>{locationLoading ? "Unlocking..." : locationStatus ? "Continue to Our World ❤️" : "Unlock My Surprise ❤️"}{!locationLoading && <ArrowRight size={18} />}</button>
-            {!locationStatus && !locationLoading && <button className="secondary-button location-skip" type="button" onClick={continueWithoutLocation}>Continue without location ❤️</button>}
+            <button className="primary-button" type="button" onClick={locationUnlocked ? () => setScreen("welcome") : unlockLocation} disabled={locationLoading || (!!locationStatus && !locationUnlocked)}>{locationLoading ? "Unlocking..." : locationUnlocked ? "Continue to Our World ❤️" : locationStatus ? "Location Permission Required" : "Unlock My Surprise ❤️"}{!locationLoading && locationUnlocked && <ArrowRight size={18} />}</button>
             <p className="location-note">Location is only used for this playful welcome and is never stored or sent anywhere.</p>
           </motion.section>
         )}
@@ -196,8 +196,8 @@ export default function Home() {
 
         {screen === "quiz" && (
           <motion.section key="quiz" className="quiz-screen" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }}>
-            <div className="quiz-topline"><span>Question {questionIndex + 1} / {quizQuestions.length}</span><span>{Math.round(((questionIndex + 1) / quizQuestions.length) * 100)}%</span></div>
-            <div className="progress-track"><motion.div className="progress-fill" animate={{ width: `${((questionIndex + 1) / quizQuestions.length) * 100}%` }} /></div>
+            <div className="quiz-topline"><span>Question {questionIndex + 1} / {activeQuestions.length}</span><span>{Math.round(((questionIndex + 1) / activeQuestions.length) * 100)}%</span></div>
+            <div className="progress-track"><motion.div className="progress-fill" animate={{ width: `${((questionIndex + 1) / activeQuestions.length) * 100}%` }} /></div>
             <motion.div key={currentQuestion.id} className="quiz-card" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
               <div className="question-number">{String(questionIndex + 1).padStart(2, "0")}</div>
               <h1>{currentQuestion.question}</h1>
@@ -221,7 +221,7 @@ export default function Home() {
               {!submitted ? (
                 <button className="primary-button quiz-button" type="button" onClick={submitAnswer} disabled={selectedAnswer === null}>Submit Answer <Heart size={17} fill="currentColor" /></button>
               ) : (
-                <button className="primary-button quiz-button" type="button" onClick={nextQuestion}>{questionIndex === quizQuestions.length - 1 ? "See My Surprise ❤️" : "Next Question 💕"}<ArrowRight size={17} /></button>
+                <button className="primary-button quiz-button" type="button" onClick={nextQuestion}>{questionIndex === activeQuestions.length - 1 ? "See My Surprise ❤️" : "Next Question 💕"}<ArrowRight size={17} /></button>
               )}
             </motion.div>
           </motion.section>

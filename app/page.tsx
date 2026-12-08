@@ -104,6 +104,13 @@ export default function Home() {
     }
   };
 
+  const continueWithoutLocation = () => {
+    playTone("tap");
+    setLocationLoading(false);
+    setLocationStatus("That's okay! Love doesn't need a location ❤️");
+    setScreen("welcome");
+  };
+
   const unlockLocation = () => {
     playTone("soft");
     setLocationLoading(true);
@@ -170,6 +177,7 @@ export default function Home() {
             <p className="privacy-copy">Before we begin this little journey of love, let&apos;s unlock your surprise.</p>
             {locationStatus && <motion.p className="location-status" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>{locationStatus}</motion.p>}
             <button className="primary-button" type="button" onClick={locationStatus ? () => setScreen("welcome") : unlockLocation} disabled={locationLoading}>{locationLoading ? "Unlocking..." : locationStatus ? "Continue to Our World ❤️" : "Unlock My Surprise ❤️"}{!locationLoading && <ArrowRight size={18} />}</button>
+            {!locationStatus && !locationLoading && <button className="secondary-button location-skip" type="button" onClick={continueWithoutLocation}>Continue without location ❤️</button>}
             <p className="location-note">Location is only used for this playful welcome and is never stored or sent anywhere.</p>
           </motion.section>
         )}
